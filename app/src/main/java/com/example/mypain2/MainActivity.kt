@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.compose.material3.Button
 import android.net.VpnService
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
 
@@ -59,7 +61,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            val hasPermission = ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasPermission) {
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
         val prefs = getSharedPreferences("vpn_prefs", MODE_PRIVATE)
         isVpnActive = prefs.getBoolean("is_vpn_active", false)
@@ -98,7 +104,7 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(this, MyVpnService::class.java)
         startService(intent)
         isVpnActive = true
-        Toast.makeText(this, "VPN starting...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "AdBlock starting...", Toast.LENGTH_SHORT).show()
     }
     private fun stopVpnService() {
         Log.d("MainActivity", "Отправка команды STOP в сервис...")
@@ -108,7 +114,7 @@ class MainActivity : ComponentActivity() {
         // Используем startService, чтобы передать команду в onStartCommand
         startService(intent)
         isVpnActive = false
-        Toast.makeText(this, "VPN stopped", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "AdBlock stopped", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -141,7 +147,7 @@ fun MainScreen(
             )
         ) {
             Text(
-                text = if (isVpnActive) "Stop\nVPN" else "Start\nBlock",
+                text = if (isVpnActive) "Stop\nBlock" else "Start\nBlock",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
