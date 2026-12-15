@@ -8,9 +8,6 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.net.InetAddress
 import androidx.core.content.edit
 
 class MyVpnService : VpnService() {
@@ -18,31 +15,9 @@ class MyVpnService : VpnService() {
     private var vpnThread: Thread? = null
     @Volatile
     private var isRunning = false
-    private val blacklist = HashSet<String>()
+    private val blocklist = BlockList(this)
     companion object {
         const val ACTION_STOP = "com.example.mypain2.STOP_VPN"
-    }
-
-    private fun loadBlocklist() {
-        if (blacklist.isNotEmpty()) return
-
-        try {
-            assets.open("blocklist.txt").bufferedReader().use { reader ->
-                reader.forEachLine { line ->
-                    // убираем пробелы по краям и пропускаем пустые строки или комментарии
-                    val trimmedLine = line.trim().lowercase()
-                    if (trimmedLine.isNotEmpty() && !trimmedLine.startsWith("#")) {
-                        blacklist.add(trimmedLine)
-                    }
-                }
-            }
-            Log.d("MyVpnService", "Загружено ${blacklist.size} доменов из файла")
-
-        } catch (e: Exception) {
-            Log.e("MyVpnService", "Ошибка загрузки blacklist", e)
-            // запасной вариант
-            blacklist.addAll(listOf("doubleclick.net", "googleads.g.doubleclick.net", "adservice.google.com"))
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -51,7 +26,7 @@ class MyVpnService : VpnService() {
             return START_NOT_STICKY
         }
         Log.d("MyVpnService", "VPN service started")
-        loadBlocklist()
+        blocklist.readFileRules()
         startVpn()
         return START_STICKY
     }
@@ -145,118 +120,25 @@ class MyVpnService : VpnService() {
             .setContentText("Фильтрация рекламы активна")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .build()
+
     }
 
-
     private fun readPackets(pfd: ParcelFileDescriptor) {
-        val vpnInput = FileInputStream(pfd.fileDescriptor)
-        val vpnOutput = FileOutputStream(pfd.fileDescriptor)
-        val packet = ByteArray(32767)
+        val forwarder = DnsForwarder(
+            dnsServerIp = "8.8.8.8",
+            protectSocket = { socket -> protect(socket) }
+        )
 
-        val parser = DnsParser()
-        val dnsServer = InetAddress.getByName("8.8.8.8")
+        val processor = DnsPacketProcessor(
+            parser = DnsParser(),
+            blocklist = blocklist,
+            forwarder = forwarder
+        )
+        val tunnelLoop = VpnTunnelLoop(
+            processor = processor,
+            isRunning = { isRunning }
+        )
 
-        while (isRunning) {
-            try {
-                val length = vpnInput.read(packet)
-
-                if (length > 0) {
-                    // DNS-запрос - вернется домен
-                    // если нет - null
-                    val domain = parser.parsePacket(packet, length)
-
-                    if (domain != null) {
-                        val isBlocked = blacklist.contains(domain) ||
-                                blacklist.any { blockedDomain -> domain.endsWith(".$blockedDomain") }
-
-                        if (isBlocked) {
-                            Log.d("Block", "БЛОКИРОВКА: $domain")
-
-                            val response = PacketBuilder.createBlockResponse(packet, length)
-
-                            // отправляем ответ обратно в TUN
-                            if (response != null) {
-                                try {
-                                    vpnOutput.write(response, 0, response.size)
-                                    Log.d("NXDOMAIN", "Отправлен NXDOMAIN для $domain")
-                                } catch (e: Exception) {
-                                    Log.e("NX_err", "Ошибка записи ответа", e)
-                                }
-                            } else {
-                                Log.w("NX_err", "Не удалось создать NXDOMAIN для $domain")
-                            }
-
-                        } else {
-                            Log.d("DNS", "DNS запрос: $domain")
-
-                            var channel: java.nio.channels.DatagramChannel? = null
-                            var socket: java.net.DatagramSocket? = null
-
-                            try {
-                                channel = java.nio.channels.DatagramChannel.open()
-                                socket = channel.socket()
-
-                                if (!protect(socket)) {
-                                    Log.e("Socet_err", "Не удалось защитить сокет")
-                                    socket.close()
-                                    channel.close()
-                                    continue
-                                }
-
-                                val ipHeaderLength = (packet[0].toInt() and 0x0F) * 4
-                                val udpOffset = ipHeaderLength
-                                val dnsPayloadLength = length - (udpOffset + 8)
-
-                                // отправляем запрос
-                                val dnsPacket = java.net.DatagramPacket(
-                                    packet, udpOffset + 8, dnsPayloadLength, dnsServer, 53
-                                )
-                                socket.send(dnsPacket)
-
-                                // ждем ответ
-                                socket.soTimeout = 2000
-                                val responseBuffer = ByteArray(4096)
-                                val responsePacket = java.net.DatagramPacket(responseBuffer, responseBuffer.size)
-
-                                try {
-                                    socket.receive(responsePacket)
-                                } catch (e: java.net.SocketTimeoutException) {
-                                    Log.w("VPN_error", "Таймаут DNS для $domain")
-                                    socket.close()
-                                    channel.close()
-                                    continue
-                                }
-
-                                // создаем ответ для приложения
-                                val response = PacketBuilder.createProxyResponse(
-                                    packet, length, responsePacket.data, responsePacket.length
-                                )
-
-                                // отправляем обратно в TUN
-                                if (response != null) {
-                                    vpnOutput.write(response, 0, response.size)
-                                    Log.d("MyVpnService", "DNS ответ получен и отправлен, размер: ${response.size}")
-                                } else {
-                                    Log.w("MyVpnService", "Не удалось собрать ответ для $domain")
-                                }
-
-                            } catch (e: Exception) {
-                                Log.e("MyVpnService", "Ошибка проксирования DNS", e)
-                            } finally {
-                                try { socket?.close() } catch (e: Exception) {}
-                                try { channel?.close() } catch (e: Exception) {}
-                            }
-                        }
-                    }
-                }
-            } catch (e: java.io.IOException) {
-                // если TUN закрыт мы просто выходим из цикла
-                if (isRunning) Log.e("MyVpnService", "Ошибка чтения (TUN закрыт)", e)
-                break
-            } catch (e: Exception) {
-                Log.e("MyVpnService", "Ошибка при чтении пакета", e)
-                break
-            }
-        }
+        tunnelLoop.run(pfd)
     }
 }
