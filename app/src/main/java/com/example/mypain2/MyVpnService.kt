@@ -130,7 +130,6 @@ class MyVpnService : VpnService() {
         )
 
         val processor = DnsPacketProcessor(
-            parser = DnsParser(),
             blocklist = blocklist,
             forwarder = forwarder
         )

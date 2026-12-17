@@ -3,7 +3,6 @@ package com.example.mypain2
 import android.util.Log
 
 class DnsPacketProcessor(
-    private val parser: DnsParser,
     private val blocklist: BlockList, // укажите ваш реальный тип blocklist
     private val forwarder: DnsForwarder
 ) {
@@ -12,7 +11,7 @@ class DnsPacketProcessor(
      * Возвращает готовый ответный IP-пакет для записи в TUN или null.
      */
     fun process(packet: ByteArray, length: Int): ByteArray? {
-        val domain = parser.parsePacket(packet, length) ?: return null
+        val domain = DnsParser.parsePacket(packet, length) ?: return null
 
         return if (blocklist.containsDomain(domain)) {
             handleBlocked(packet, length, domain)
