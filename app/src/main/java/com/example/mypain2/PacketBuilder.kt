@@ -28,7 +28,7 @@ object PacketBuilder {
         //QR=1 Opcode=0 AA=0 TC=0 RD=1
         response[dnsOffset + 2] = 0x81.toByte()
         //Ra=1 Z=0
-        // Rcode = 3 - The domain name does not exist.
+        // Rcode = 3 - домен не существует
         response[dnsOffset + 3] = 0x83.toByte()
 
         // обнуляем ANCOUNT и NSCOUNT записей никаких нет

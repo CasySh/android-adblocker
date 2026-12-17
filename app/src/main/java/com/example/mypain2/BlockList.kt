@@ -2,7 +2,6 @@ package com.example.mypain2
 
 import android.content.Context
 import android.util.Log
-import java.io.File
 
 class BlockList(private val context: Context) {
     private val listRules: MutableList<String> = mutableListOf()

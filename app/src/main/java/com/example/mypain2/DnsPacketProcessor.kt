@@ -3,13 +3,11 @@ package com.example.mypain2
 import android.util.Log
 
 class DnsPacketProcessor(
-    private val blocklist: BlockList, // укажите ваш реальный тип blocklist
+    private val blocklist: BlockList,
     private val forwarder: DnsForwarder
 ) {
-    /**
-     * Обрабатывает входящий пакет.
-     * Возвращает готовый ответный IP-пакет для записи в TUN или null.
-     */
+    //Обрабатывает входящий пакет
+    //Возвращает готовый ответный IP-пакет для записи в TUN или null
     fun process(packet: ByteArray, length: Int): ByteArray? {
         val domain = DnsParser.parsePacket(packet, length) ?: return null
 

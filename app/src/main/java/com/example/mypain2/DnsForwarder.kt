@@ -35,7 +35,7 @@ class DnsForwarder(
                 val response = DatagramPacket(ByteArray(4096), 4096)
                 socket.receive(response)
 
-                // Вот здесь возвращается не null — готовый массив байтов ответа
+                // Вот здесь возвращается не null - готовый массив байтов ответа
                 return response.data.copyOf(response.length)
             }
         } catch (e: SocketTimeoutException) {

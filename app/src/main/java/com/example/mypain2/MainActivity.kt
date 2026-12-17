@@ -48,7 +48,6 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "VPN permission denied", Toast.LENGTH_SHORT).show()
         }
     }
-
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -92,14 +91,13 @@ class MainActivity : ComponentActivity() {
         // prepare() проверяет дал ли пользователь разрешение на VPN
         val intent = VpnService.prepare(this)
         if (intent != null) {
-            // разрешения нет — показываем системный диалог
+            // разрешения нет - показываем системный диалог
             vpnPermissionLauncher.launch(intent)
         } else {
-            // разрешение есть — запускаем сервис
+            // разрешение есть - запускаем сервис
             startVpnService()
         }
     }
-
     private fun startVpnService() {
         val intent = Intent(this, MyVpnService::class.java)
         startService(intent)
